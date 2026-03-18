@@ -1,0 +1,48 @@
+# ==================================================
+# 股票分析专业版 - 定时任务迁移命令
+# ==================================================
+
+# 1. 更新现有任务到整合系统
+
+/cron update stock-daily-analysis-1773209541896 \
+  name="30分钟资金热点监控（整合版）" \
+  description="30分钟资金热点监控（整合系统）" \
+  message="执行30min分析：请运行python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode 30min --output push，生成30min分析报告。"
+
+/cron update beeb753b-ecda-429d-bda7-f99037bf8cd4 \
+  name="盘中资金热点报告（整合版）" \
+  description="盘中资金热点报告（整合系统）" \
+  message="执行midday分析：请运行python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode midday --output push，生成midday分析报告。"
+
+/cron update f7f5ea95-5e36-4c30-80f2-1fdb4694da9d \
+  name="每日交易报告（整合版）" \
+  description="每日交易报告（整合系统）" \
+  message="执行daily分析：请运行python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode daily --output push，生成daily分析报告。"
+
+# 2. 可选：创建新的数据维护任务
+
+/cron add \
+  name="数据维护任务（整合版）" \
+  schedule="0 2 * * *" \
+  timezone="Asia/Shanghai" \
+  message="执行数据维护：请运行python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode maintenance，执行数据清理和维护任务。" \
+  delivery=feishu:oc_c4b2b0445bac7845c2a410f105734f04
+
+# 3. 测试命令（手动执行验证）
+
+# 测试30分钟快报
+# python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode 30min --output console
+
+# 测试盘中报告
+# python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode midday --output console
+
+# 测试每日报告
+# python C:/Users/Administrator/clawd/skills/stock-analyzer-pro/main.py --mode daily --output console
+
+# 4. 验证迁移结果
+
+# 查看当前定时任务
+# /cron list
+
+# 测试任务执行
+# /cron run <task_id>

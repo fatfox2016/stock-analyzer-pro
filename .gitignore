@@ -1,0 +1,36 @@
+# Byte-compiled files
+*.pyc
+__pycache__/
+*.pyo
+
+# Distribution / packaging
+dist/
+build/
+*.egg-info
+.eggs/
+
+# Test files (optional)
+test_*.py
+*_test*.py
+test_*.py
+
+# Database files
+*.db
+*.sqlite
+*.pkl
+
+# Log files
+*.log
+
+# Environment files
+.env
+.env.local
+
+# IDE settings
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
