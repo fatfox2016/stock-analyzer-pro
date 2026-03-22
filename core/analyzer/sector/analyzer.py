@@ -219,11 +219,11 @@ class SectorAnalyzer:
         }
         
         try:
-            hot = self._find_hot_sectors(data)
+            hot = self.find_hot_sectors(data)
             cold = self._find_cold_sectors(data)
             
-            rotation["leading_sectors"] = [s["name"] for s in hot[:3]]
-            rotation["lagging_sectors"] = [s["name"] for s in cold[:3]]
+            rotation["leading_sectors"] = [s.get("板块名称", s.get("name", "未知")) for s in hot[:3]]
+            rotation["lagging_sectors"] = [s.get("name", "未知") for s in cold[:3]]
             
             if hot:
                 rotation["rotation_signal"] = f"领涨板块: {', '.join(rotation['leading_sectors'])}"
@@ -242,14 +242,14 @@ class SectorAnalyzer:
         hot = result.get("hot_sectors", [])
         if hot:
             top3 = hot[:3]
-            hot_names = [f"{s['name']}({s['change_percent']:+.2f}%)" for s in top3]
+            hot_names = [f"{s.get('板块名称', s.get('name', '未知'))}({s.get('涨跌幅', s.get('change_percent', 0)):+.2f}%)" for s in top3]
             parts.append(f"热点: {', '.join(hot_names)}")
         
         flow = result.get("capital_flow_ranking", [])
         if flow:
             inflow = [f for f in flow if f["direction"] == "流入"]
             if inflow:
-                parts.append(f"资金流入: {inflow[0]['name']}({inflow[0]['net_inflow_str']})")
+                parts.append(f"资金流入: {inflow[0].get('name', '未知')}({inflow[0].get('net_inflow_str', 'N/A')})")
         
         return "；".join(parts) if parts else "板块数据不足"
     

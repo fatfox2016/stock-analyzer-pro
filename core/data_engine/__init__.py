@@ -19,12 +19,12 @@ try:
     })()
 except ImportError:
     DATA_SOURCES = {
-        "wencai": {"enabled": True, "priority": 0, "timeout": 10, "retry_times": 3},
-        "eastmoney_api": {"enabled": True, "priority": 1, "timeout": 10, "retry_times": 3},
-        "eastmoney_web": {"enabled": True, "priority": 2, "timeout": 15, "retry_times": 2},
-        "akshare": {"enabled": True, "priority": 3, "timeout": 15, "retry_times": 2},
-        "sina": {"enabled": True, "priority": 4, "timeout": 10, "retry_times": 2},
-        "tushare": {"enabled": False, "priority": 5, "timeout": 10, "retry_times": 3}
+        "miaoxiang": {"enabled": True, "priority": 0, "timeout": 30, "retry_times": 3},
+        "sina": {"enabled": True, "priority": 0, "timeout": 10, "retry_times": 2},
+        "wencai": {"enabled": False, "priority": 1, "timeout": 10, "retry_times": 3},
+        "eastmoney_api": {"enabled": False, "priority": 2, "timeout": 10, "retry_times": 3},
+        "eastmoney_web": {"enabled": False, "priority": 3, "timeout": 15, "retry_times": 2},
+        "akshare": {"enabled": False, "priority": 4, "timeout": 15, "retry_times": 2}
     }
     CACHE_CONFIG = {"memory": {"enabled": True, "ttl": 1800, "max_size": 1000}}
     Constants = type('Constants', (), {
@@ -42,6 +42,7 @@ from .source_manager import (
     consistency_validator
 )
 from .wencai import wencai_collector
+from .miaoxiang import miaoxiang_collector
 
 logger = logging.getLogger(__name__)
 
@@ -91,12 +92,12 @@ class DataCollector:
     def _get_collector_func(self, source_name: str):
         """获取采集函数"""
         func_map = {
+            "miaoxiang": self._collect_market_from_miaoxiang,
             "wencai": self._collect_market_from_wencai,
             "eastmoney_api": self._collect_market_from_eastmoney_api,
             "eastmoney_web": self._collect_market_from_eastmoney_api,
             "akshare": self._collect_market_from_akshare,
-            "sina": self._collect_market_from_sina,
-            "tushare": self._collect_market_from_tushare
+            "sina": self._collect_market_from_sina
         }
         return func_map.get(source_name)
     
@@ -153,6 +154,17 @@ class DataCollector:
         
         return pd.DataFrame()
     
+    def _collect_market_from_miaoxiang(self, date: str) -> pd.DataFrame:
+        """从妙想AI采集市场数据"""
+        try:
+            data = miaoxiang_collector.collect_market_data()
+            if data is not None and not data.empty:
+                logger.info(f"妙想AI成功采集市场数据: {len(data)}条")
+            return data
+        except Exception as e:
+            logger.error(f"妙想AI采集市场数据失败: {e}")
+            return pd.DataFrame()
+    
     def _collect_market_from_wencai(self, date: str) -> pd.DataFrame:
         """从问财采集市场数据"""
         try:
@@ -184,7 +196,9 @@ class DataCollector:
                 continue
             
             try:
-                if source_name == "wencai":
+                if source_name == "miaoxiang":
+                    data = self._collect_sector_from_miaoxiang(date)
+                elif source_name == "wencai":
                     data = self._collect_sector_from_wencai(date)
                 elif source_name == "eastmoney_api":
                     data = self._collect_sector_from_eastmoney_api(date)
@@ -212,6 +226,17 @@ class DataCollector:
         self._save_to_cache(cache_key, data)
         
         return data
+    
+    def _collect_sector_from_miaoxiang(self, date: str) -> pd.DataFrame:
+        """从妙想AI采集板块数据"""
+        try:
+            data = miaoxiang_collector.collect_sector_data()
+            if data is not None and not data.empty:
+                logger.info(f"妙想AI成功采集板块数据: {len(data)}条")
+            return data
+        except Exception as e:
+            logger.error(f"妙想AI采集板块数据失败: {e}")
+            return pd.DataFrame()
     
     def _collect_sector_from_wencai(self, date: str) -> pd.DataFrame:
         """从问财采集板块数据"""
@@ -247,12 +272,8 @@ class DataCollector:
             try:
                 if source_name == "eastmoney_api":
                     data = self._collect_stocks_from_eastmoney_api(date)
-                elif source_name == "ths":
-                    data = self._collect_stocks_from_ths(date, stock_codes)
                 elif source_name == "akshare":
                     data = self._collect_stocks_from_akshare(date)
-                elif source_name == "tushare":
-                    data = self._collect_stocks_from_tushare(date, stock_codes)
                 
                 if data is not None and not data.empty:
                     self._update_source_status(source_name, success=True)
@@ -489,12 +510,13 @@ class DataCollector:
             content = response.text
             
             index_map = {
-                'sh000001': {'name': '上证指数', 'code': '000001'},
-                'sz399001': {'name': '深证成指', 'code': '399001'},
-                'sz399006': {'name': '创业板指', 'code': '399006'}
+                'sh000001': {'name': '上证指数', 'code': '000001', 'field_prefix': 'sh'},
+                'sz399001': {'name': '深证成指', 'code': '399001', 'field_prefix': 'sz'},
+                'sz399006': {'name': '创业板指', 'code': '399006', 'field_prefix': 'cyb'}
             }
             
-            result = []
+            result = {"trade_date": date}
+            
             for line in content.split('\n'):
                 if 'var hq_str_' in line and '=' in line:
                     parts = line.split('=')
@@ -504,22 +526,23 @@ class DataCollector:
                         data_parts = data_str.split(',')
                         if len(data_parts) >= 4:
                             info = index_map[code_key]
+                            prefix = info['field_prefix']
                             try:
                                 close = float(data_parts[3])
                                 open_price = float(data_parts[1])
                                 change = close - open_price
                                 change_pct = (change / open_price * 100) if open_price else 0
-                                result.append({
-                                    '代码': info['code'],
-                                    '名称': info['name'],
-                                    '收盘价': close,
-                                    '涨跌幅': round(change_pct, 2),
-                                    '涨跌额': round(change, 2)
-                                })
+                                
+                                result[f"{prefix}_close"] = close
+                                result[f"{prefix}_change_percent"] = round(change_pct, 2)
+                                result[f"{prefix}_change"] = round(change, 2)
                             except (ValueError, ZeroDivisionError):
                                 continue
             
-            return pd.DataFrame(result)
+            if len(result) > 1:
+                return pd.DataFrame([result])
+            
+            return pd.DataFrame()
         except Exception as e:
             logger.error(f"新浪API采集市场数据失败: {e}")
             return pd.DataFrame()
@@ -532,17 +555,6 @@ class DataCollector:
             return data
         except Exception as e:
             logger.error(f"akshare采集市场数据失败: {e}")
-            return pd.DataFrame()
-    
-    def _collect_market_from_tushare(self, date: str) -> pd.DataFrame:
-        """从tushare采集市场数据"""
-        try:
-            import tushare as ts
-            pro = ts.pro_api()
-            data = pro.index_daily(ts_code='000001.SH,399001.SZ,399006.SZ', trade_date=date.replace('-', ''))
-            return data
-        except Exception as e:
-            logger.error(f"tushare采集市场数据失败: {e}")
             return pd.DataFrame()
     
     def _collect_sector_from_eastmoney_api(self, date: str) -> pd.DataFrame:
@@ -671,6 +683,7 @@ class DataCollector:
         
         limit_up_dfs = []
         sources = [
+            ('miaoxiang', self._get_limit_up_data_miaoxiang),
             ('akshare', self._get_limit_up_data_akshare),
             ('eastmoney', self._get_limit_up_data_eastmoney),
             ('market_scan', lambda: self._scan_limit_up_stocks(date))
@@ -695,6 +708,17 @@ class DataCollector:
             return merged_df
         
         return pd.DataFrame()
+    
+    def _get_limit_up_data_miaoxiang(self) -> pd.DataFrame:
+        """从妙想AI获取涨停数据"""
+        try:
+            data = miaoxiang_collector.collect_limit_up_stocks()
+            if data is not None and not data.empty:
+                logger.info(f"妙想AI获取{len(data)}条涨停数据")
+            return data
+        except Exception as e:
+            logger.error(f"妙想AI涨停数据获取失败: {e}")
+            return pd.DataFrame()
     
     def _get_limit_up_data_akshare(self) -> pd.DataFrame:
         """从Akshare获取涨停数据"""
@@ -851,10 +875,6 @@ class DataCollector:
             logger.error(f"东方财富API采集个股数据失败: {e}")
             return pd.DataFrame()
     
-    def _collect_stocks_from_ths(self, date: str, stock_codes: List[str]) -> pd.DataFrame:
-        """从同花顺采集个股数据"""
-        return pd.DataFrame()
-    
     def _collect_stocks_from_akshare(self, date: str) -> pd.DataFrame:
         """从akshare采集个股数据"""
         try:
@@ -863,17 +883,6 @@ class DataCollector:
             return data
         except Exception as e:
             logger.error(f"akshare采集个股数据失败: {e}")
-            return pd.DataFrame()
-    
-    def _collect_stocks_from_tushare(self, date: str, stock_codes: List[str]) -> pd.DataFrame:
-        """从tushare采集个股数据"""
-        try:
-            import tushare as ts
-            pro = ts.pro_api()
-            data = pro.daily(trade_date=date.replace('-', ''))
-            return data
-        except Exception as e:
-            logger.error(f"tushare采集个股数据失败: {e}")
             return pd.DataFrame()
     
     def _collect_capital_from_eastmoney_api(self, date: str) -> pd.DataFrame:

@@ -59,49 +59,43 @@ REPORT_CONFIG = {
 
 # 数据源配置
 DATA_SOURCES = {
-    "wencai": {
+    "pytdx": {
         "enabled": True,
         "priority": 0,
         "timeout": 10,
         "retry_times": 3,
-        "description": "问财(同花顺)数据源 - 首选"
-    },
-    "eastmoney_api": {
-        "enabled": True,
-        "priority": 1,
-        "timeout": 10,
-        "retry_times": 3
-    },
-    "eastmoney_web": {
-        "enabled": True,
-        "priority": 2,
-        "timeout": 15,
-        "retry_times": 2
-    },
-    "akshare": {
-        "enabled": True,
-        "priority": 3,
-        "timeout": 15,
-        "retry_times": 2
+        "description": "通达信数据源 - 零反爬、极致稳定，全品类数据",
+        "data_types": ["market", "sector", "stocks", "limit_up", "capital_flow"]
     },
     "sina": {
         "enabled": True,
-        "priority": 4,
+        "priority": 1,
         "timeout": 10,
-        "retry_times": 2
+        "retry_times": 2,
+        "description": "新浪财经数据源 - 市场指数数据备用",
+        "data_types": ["market"]
     },
-    "tushare": {
+    "miaoxiang": {
+        "enabled": True,
+        "priority": 2,
+        "timeout": 30,
+        "retry_times": 3,
+        "description": "东方财富妙想AI数据源 - 板块/涨停股/资金流向",
+        "data_types": ["sector", "limit_up", "capital_flow"]
+    },
+    "wencai": {
         "enabled": False,
-        "priority": 5,
+        "priority": 3,
         "timeout": 10,
         "retry_times": 3,
-        "token": ""
+        "description": "问财(同花顺)数据源 - 已禁用(连接不稳定)"
     },
-    "ths": {
+    "eastmoney_web": {
         "enabled": False,
-        "priority": 6,
-        "timeout": 10,
-        "retry_times": 2
+        "priority": 4,
+        "timeout": 15,
+        "retry_times": 2,
+        "description": "东方财富Web - 已禁用(连接不稳定)"
     }
 }
 

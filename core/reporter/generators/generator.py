@@ -291,6 +291,18 @@ class ReportGenerator:
         }
         return extensions.get(output_format, "txt")
     
+    def generate_summary_report(self, analysis_data: Dict[str, Any], date: str = None) -> str:
+        """生成摘要报告（简化版每日报告）
+        
+        Args:
+            analysis_data: 分析数据字典
+            date: 可选日期
+            
+        Returns:
+            Markdown格式的摘要报告
+        """
+        return self.generate_daily_report(analysis_data, date)
+    
     def generate_daily_report(self, analysis_data: Dict[str, Any], date: str = None) -> str:
         """生成每日行情分析报告（Markdown格式）
         
@@ -308,16 +320,21 @@ class ReportGenerator:
         lines.append("\n---\n")
         
         lines.append("## 一、市场概况\n")
-        lines.append(self._generate_market_summary(analysis_data.get('market', {})))
+        # 优先使用扁平化数据，其次使用原始market数据
+        market_data = analysis_data.get('market_flat', analysis_data.get('market', {}))
+        lines.append(self._generate_market_summary(market_data))
         
         lines.append("## 二、热门板块\n")
-        lines.append(self._generate_hot_sectors_section(analysis_data.get('hot_sectors', [])))
+        hot_sectors = analysis_data.get('hot_sectors', analysis_data.get('sector', {}).get('hot_sectors', []))
+        lines.append(self._generate_hot_sectors_section(hot_sectors))
         
         lines.append("## 三、涨停分析\n")
-        lines.append(self._generate_limit_up_section(analysis_data.get('limit_up', [])))
+        limit_up = analysis_data.get('limit_up', [])
+        lines.append(self._generate_limit_up_section(limit_up))
         
         lines.append("## 四、资金流向\n")
-        lines.append(self._generate_capital_flow_section(analysis_data.get('capital_flow', {})))
+        capital_flow = analysis_data.get('capital_flow', analysis_data.get('capital', {}))
+        lines.append(self._generate_capital_flow_section(capital_flow))
         
         lines.append("## 五、操作建议\n")
         lines.append(self._generate_investment_advice(analysis_data))
@@ -341,21 +358,39 @@ class ReportGenerator:
             ('创业板指', 'cyb', '399006')
         ]
         
+        # 支持扁平化数据格式
         for name, prefix, code in indices:
-            if market_data:
-                close = market_data.get(f'{prefix}_close', 0)
-                change_pct = market_data.get(f'{prefix}_change_percent', 0)
-                change = market_data.get(f'{prefix}_change', 0)
-                if close:
-                    lines.append(f"| {name} | {close:.2f} | {change_pct:+.2f}% | {change:+.2f} |\n")
+            close = market_data.get(f'{prefix}_close', 0)
+            change_pct = market_data.get(f'{prefix}_change_percent', 0)
+            change = market_data.get(f'{prefix}_change', 0)
+            
+            # 如果扁平化数据为空，尝试从index_analysis中获取
+            if not close and 'index_analysis' in market_data:
+                index_info = market_data['index_analysis'].get(name, {})
+                close = index_info.get('price', 0)
+                change_pct = index_info.get('change_percent', 0)
+                change = close * change_pct / 100 if close and change_pct else 0
+            
+            if close:
+                lines.append(f"| {name} | {close:.2f} | {change_pct:+.2f}% | {change:+.2f} |\n")
         
         lines.append("\n### 1.2 市场统计\n")
+        
+        # 支持多种数据格式
         stats = market_data.get('statistics', {})
+        if not stats and 'market_breadth' in market_data:
+            stats = market_data['market_breadth']
+        
         if stats:
-            lines.append(f"- 上涨家数: {stats.get('up_count', 0)}\n")
-            lines.append(f"- 下跌家数: {stats.get('down_count', 0)}\n")
-            lines.append(f"- 涨停家数: {stats.get('limit_up_count', 0)}\n")
-            lines.append(f"- 跌停家数: {stats.get('limit_down_count', 0)}\n")
+            up_count = stats.get('up_count', stats.get('up', 0))
+            down_count = stats.get('down_count', stats.get('down', 0))
+            limit_up_count = stats.get('limit_up_count', 0)
+            limit_down_count = stats.get('limit_down_count', 0)
+            
+            lines.append(f"- 上涨家数: {up_count}\n")
+            lines.append(f"- 下跌家数: {down_count}\n")
+            lines.append(f"- 涨停家数: {limit_up_count}\n")
+            lines.append(f"- 跌停家数: {limit_down_count}\n")
         
         return "".join(lines)
     
@@ -482,5 +517,250 @@ class ReportGenerator:
         lines.append("- 本报告仅供参考，不构成投资建议\n")
         lines.append("- 股市有风险，投资需谨慎\n")
         lines.append("- 请根据自身风险承受能力理性投资\n")
+        
+        return "".join(lines)
+    
+    def generate_30min_report(self, analysis_data: Dict[str, Any], date: str = None) -> str:
+        """生成30分钟资金热点快报
+        
+        Args:
+            analysis_data: 分析数据字典，包含市场数据、板块数据、资金流向等
+            date: 可选日期字符串
+            
+        Returns:
+            Markdown格式的30分钟快报
+        """
+        now = datetime.now()
+        report_time = now.strftime('%Y-%m-%d %H:%M:%S')
+        report_date = date or now.strftime('%Y-%m-%d')
+        
+        lines = []
+        lines.append("# ⚡ 30分钟资金热点快报\n\n")
+        lines.append(f"**生成时间**: {report_time}\n\n")
+        lines.append("---\n\n")
+        
+        lines.append("## 📊 市场概况\n\n")
+        market = analysis_data.get('market', {})
+        if market:
+            sh_close = market.get('sh_close', market.get('close', 0))
+            sh_change = market.get('sh_change_percent', market.get('change_percent', 0))
+            lines.append(f"- **上证指数**: {sh_close:.2f} ({sh_change:+.2f}%)\n")
+            
+            sz_close = market.get('sz_close', 0)
+            sz_change = market.get('sz_change_percent', 0)
+            if sz_close:
+                lines.append(f"- **深证成指**: {sz_close:.2f} ({sz_change:+.2f}%)\n")
+            
+            cyb_close = market.get('cyb_close', 0)
+            cyb_change = market.get('cyb_change_percent', 0)
+            if cyb_close:
+                lines.append(f"- **创业板指**: {cyb_close:.2f} ({cyb_change:+.2f}%)\n")
+        else:
+            lines.append("- 暂无市场数据\n")
+        
+        lines.append("\n## 🔥 资金热点\n\n")
+        hot_sectors = analysis_data.get('hot_sectors', [])
+        if hot_sectors:
+            lines.append("| 排名 | 板块 | 涨跌幅 | 资金净流入 | 状态 |\n")
+            lines.append("|------|------|--------|------------|------|\n")
+            for i, sector in enumerate(hot_sectors[:5], 1):
+                name = sector.get('板块名称', sector.get('name', ''))
+                change = sector.get('涨跌幅', sector.get('change_percent', 0))
+                flow = sector.get('资金净流入', sector.get('net_inflow', 0))
+                flow_str = self._format_amount(flow) if flow else '-'
+                status = "🔥" if change > 2 else ("❄️" if change < -2 else "➡️")
+                lines.append(f"| {i} | {name} | {change:+.2f}% | {flow_str} | {status} |\n")
+        else:
+            lines.append("暂无热点板块数据\n")
+        
+        lines.append("\n## 💰 资金流向\n\n")
+        capital_flow = analysis_data.get('capital_flow', {})
+        if capital_flow:
+            main_flow = capital_flow.get('main_net_inflow', 0)
+            super_flow = capital_flow.get('super_net_inflow', 0)
+            large_flow = capital_flow.get('large_net_inflow', 0)
+            
+            lines.append(f"- **主力净流入**: {self._format_amount(main_flow)}\n")
+            lines.append(f"- **超大单净流入**: {self._format_amount(super_flow)}\n")
+            lines.append(f"- **大单净流入**: {self._format_amount(large_flow)}\n")
+        else:
+            lines.append("暂无资金流向数据\n")
+        
+        lines.append("\n## 📈 异动个股\n\n")
+        limit_up = analysis_data.get('limit_up', [])
+        if limit_up:
+            lines.append(f"涨停个股: **{len(limit_up)}** 只\n\n")
+            lines.append("| 代码 | 名称 | 涨幅 | 涨停时间 |\n")
+            lines.append("|------|------|------|----------|\n")
+            for stock in limit_up[:5]:
+                code = stock.get('代码', stock.get('code', ''))
+                name = stock.get('名称', stock.get('name', ''))
+                change = stock.get('涨跌幅', stock.get('change_percent', 0))
+                time_val = stock.get('涨停时间', stock.get('limit_up_time', '-'))
+                lines.append(f"| {code} | {name} | {change:+.2f}% | {time_val} |\n")
+        else:
+            lines.append("暂无涨停个股\n")
+        
+        lines.append("\n---\n\n")
+        lines.append("*本快报由股票分析专业版自动生成，仅供参考。*\n")
+        
+        return "".join(lines)
+    
+    def generate_midday_report(self, analysis_data: Dict[str, Any], date: str = None) -> str:
+        """生成盘中资金热点分析报告
+        
+        Args:
+            analysis_data: 分析数据字典，包含市场数据、板块数据、资金流向等
+            date: 可选日期字符串
+            
+        Returns:
+            Markdown格式的盘中报告
+        """
+        now = datetime.now()
+        report_date = date or now.strftime('%Y-%m-%d')
+        report_time = now.strftime('%H:%M:%S')
+        
+        lines = []
+        lines.append("# 📊 盘中资金热点分析报告\n\n")
+        lines.append(f"**日期**: {report_date}\n")
+        lines.append(f"**时间**: {report_time}\n\n")
+        lines.append("---\n\n")
+        
+        lines.append("## 一、市场概况\n\n")
+        market = analysis_data.get('market', {})
+        if market:
+            lines.append("### 1.1 指数表现\n\n")
+            lines.append("| 指数 | 最新价 | 涨跌幅 | 涨跌额 |\n")
+            lines.append("|------|--------|--------|--------|\n")
+            
+            indices_data = [
+                ('上证指数', 'sh', market.get('sh_close', market.get('close', 0)), 
+                 market.get('sh_change_percent', market.get('change_percent', 0)),
+                 market.get('sh_change', market.get('change', 0))),
+                ('深证成指', 'sz', market.get('sz_close', 0),
+                 market.get('sz_change_percent', 0), market.get('sz_change', 0)),
+                ('创业板指', 'cyb', market.get('cyb_close', 0),
+                 market.get('cyb_change_percent', 0), market.get('cyb_change', 0))
+            ]
+            
+            for name, prefix, close, change_pct, change in indices_data:
+                if close:
+                    lines.append(f"| {name} | {close:.2f} | {change_pct:+.2f}% | {change:+.2f} |\n")
+            
+            lines.append("\n### 1.2 市场统计\n\n")
+            stats = market.get('statistics', {})
+            up_count = stats.get('up_count', market.get('up_count', 0))
+            down_count = stats.get('down_count', market.get('down_count', 0))
+            lines.append(f"- 上涨家数: {up_count}\n")
+            lines.append(f"- 下跌家数: {down_count}\n")
+        else:
+            lines.append("暂无市场数据\n")
+        
+        lines.append("\n## 二、板块资金动向\n\n")
+        hot_sectors = analysis_data.get('hot_sectors', [])
+        if hot_sectors:
+            lines.append("### 2.1 热门板块TOP10\n\n")
+            lines.append("| 排名 | 板块名称 | 涨跌幅 | 资金净流入 | 换手率 |\n")
+            lines.append("|------|----------|--------|------------|--------|\n")
+            
+            for i, sector in enumerate(hot_sectors[:10], 1):
+                name = sector.get('板块名称', sector.get('name', ''))
+                change = sector.get('涨跌幅', sector.get('change_percent', 0))
+                flow = sector.get('资金净流入', sector.get('net_inflow', 0))
+                turnover = sector.get('换手率', 0)
+                flow_str = self._format_amount(flow) if flow else '-'
+                lines.append(f"| {i} | {name} | {change:+.2f}% | {flow_str} | {turnover:.2f}% |\n")
+            
+            lines.append("\n### 2.2 板块轮动分析\n\n")
+            if hot_sectors:
+                top_3 = hot_sectors[:3]
+                for sector in top_3:
+                    name = sector.get('板块名称', sector.get('name', ''))
+                    change = sector.get('涨跌幅', sector.get('change_percent', 0))
+                    flow = sector.get('资金净流入', sector.get('net_inflow', 0))
+                    flow_str = self._format_amount(flow) if flow else '持平'
+                    direction = "流入" if flow > 0 else ("流出" if flow < 0 else "持平")
+                    lines.append(f"- **{name}**: 涨幅{change:+.2f}%, 资金{direction}{flow_str}\n")
+        else:
+            lines.append("暂无板块数据\n")
+        
+        lines.append("\n## 三、资金流向分析\n\n")
+        capital_flow = analysis_data.get('capital_flow', {})
+        if capital_flow:
+            lines.append("### 3.1 大盘资金\n\n")
+            
+            flow_items = [
+                ('主力净流入', 'main_net_inflow'),
+                ('超大单净流入', 'super_net_inflow'),
+                ('大单净流入', 'large_net_inflow'),
+                ('中单净流入', 'medium_net_inflow'),
+                ('小单净流入', 'small_net_inflow')
+            ]
+            
+            for name, key in flow_items:
+                value = capital_flow.get(key, 0)
+                if value:
+                    direction = "📈" if value > 0 else "📉"
+                    lines.append(f"- {direction} **{name}**: {self._format_amount(value)}\n")
+            
+            lines.append("\n### 3.2 资金异动个股\n\n")
+            capital_leaders = capital_flow.get('capital_leaders', [])
+            if capital_leaders:
+                lines.append("| 股票 | 净流入 | 涨跌幅 |\n")
+                lines.append("|------|--------|--------|\n")
+                for stock in capital_leaders[:5]:
+                    name = stock.get('名称', stock.get('name', ''))
+                    flow_str = stock.get('net_inflow_str', '-')
+                    change = stock.get('涨跌幅', stock.get('change_percent', 0))
+                    lines.append(f"| {name} | {flow_str} | {change:+.2f}% |\n")
+            else:
+                lines.append("暂无资金异动个股数据\n")
+        else:
+            lines.append("暂无资金流向数据\n")
+        
+        lines.append("\n## 四、涨停股分析\n\n")
+        limit_up = analysis_data.get('limit_up', [])
+        if limit_up:
+            lines.append(f"今日涨停: **{len(limit_up)}** 只\n\n")
+            lines.append("| 代码 | 名称 | 涨停时间 | 封单额 | 换手率 |\n")
+            lines.append("|------|------|----------|--------|--------|\n")
+            for stock in limit_up[:10]:
+                code = stock.get('代码', stock.get('code', ''))
+                name = stock.get('名称', stock.get('name', ''))
+                time_val = stock.get('涨停时间', stock.get('limit_up_time', '-'))
+                seal = stock.get('封单额', 0)
+                turnover = stock.get('换手率', 0)
+                seal_str = self._format_amount(seal) if seal else '-'
+                lines.append(f"| {code} | {name} | {time_val} | {seal_str} | {turnover:.2f}% |\n")
+        else:
+            lines.append("暂无涨停个股\n")
+        
+        lines.append("\n## 五、盘中建议\n\n")
+        if hot_sectors and capital_flow:
+            top_sector = hot_sectors[0] if hot_sectors else {}
+            main_flow = capital_flow.get('main_net_inflow', 0)
+            
+            lines.append("### 5.1 市场研判\n\n")
+            if main_flow > 0:
+                lines.append("- 💰 主力资金净流入，市场情绪偏暖\n")
+            else:
+                lines.append("- ⚠️ 主力资金净流出，注意风险控制\n")
+            
+            if top_sector:
+                name = top_sector.get('板块名称', top_sector.get('name', ''))
+                change = top_sector.get('涨跌幅', top_sector.get('change_percent', 0))
+                lines.append(f"- 🔥 领涨板块: {name} ({change:+.2f}%)\n")
+            
+            lines.append("\n### 5.2 关注方向\n\n")
+            for sector in hot_sectors[:3]:
+                name = sector.get('板块名称', sector.get('name', ''))
+                flow = sector.get('资金净流入', sector.get('net_inflow', 0))
+                if flow > 0:
+                    lines.append(f"- ✅ {name}: 资金持续流入\n")
+        else:
+            lines.append("数据不完整，暂无建议\n")
+        
+        lines.append("\n---\n\n")
+        lines.append("*本报告由股票分析专业版自动生成，仅供参考，不构成投资建议。*\n")
         
         return "".join(lines)

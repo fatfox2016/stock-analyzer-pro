@@ -1,0 +1,38 @@
+# 阈值配置
+# 股票分析专业版 v2.0
+
+# 环境评分阈值
+environment:
+  excellent: 80
+  good: 60
+  normal: 40
+  poor: 20
+
+# 板块评分阈值
+sector:
+  high_quality: 70
+  medium_quality: 50
+
+# 个股评分阈值
+stock:
+  high_confidence: 80
+  medium_confidence: 60
+  low_confidence: 40
+
+# 信号有效性阈值
+signal:
+  min_confidence: 60
+  max_price_above_avg: 0.01
+  recovery_timeout: 30
+
+# 熔断阈值
+circuit_breaker:
+  consecutive_loss: 2
+  daily_loss: 3
+  daily_trade: 5
+
+# 数据采集阈值
+data_collection:
+  timeout: 10
+  retry_times: 3
+  cache_ttl: 60

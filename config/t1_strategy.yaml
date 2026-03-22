@@ -1,0 +1,85 @@
+# T+1策略配置
+# 股票分析专业版 v2.0
+
+strategy:
+  name: "尾盘T+1超短操作策略"
+  version: "2.0.0"
+  enabled: true
+  
+  # 核心参数
+  target_win_rate: 0.65
+  target_profit_ratio: 1.5
+  
+  # 时间窗口
+  time_windows:
+    observe_start: "14:30"
+    observe_end: "14:50"
+    buy_start: "14:50"
+    buy_end: "14:57"
+    sell_deadline: "10:30"
+  
+  # 仓位管理
+  position:
+    single_max: 0.20
+    daily_max: 0.40
+    max_stocks: 2
+
+# 大盘环境阈值
+market_thresholds:
+  tradable:
+    index_change_min: -1.5
+    up_count_min: 1500
+    limit_down_max: 10
+    north_outflow_max: 50
+  
+  stop_signals:
+    index_drop_max: -2.0
+    down_count_max: 3000
+    consecutive_stop_loss: 2
+
+# 板块筛选标准
+sector_criteria:
+  rank_max: 10
+  change_min: 2.0
+  capital_inflow_min: 5
+  up_ratio_min: 0.7
+  limit_up_min: 3
+
+# 个股筛选标准
+stock_criteria:
+  capital:
+    main_inflow_min: 3000
+    big_ratio_min: 0.6
+    inflow_ratio_min: 0.08
+  
+  price:
+    change_min: 3.0
+    change_max: 8.0
+    volume_increase_min: 1.2
+  
+  fundamental:
+    float_cap_min: 30
+    float_cap_max: 500
+
+# 止盈止损规则
+exit_rules:
+  take_profit:
+    high_open_3pct:
+      first_sell: 0.5
+      remaining_trigger: 5.0
+    high_open_0_3pct:
+      sell_trigger: 3.0
+    low_open_flip:
+      flip_time: 600
+      sell_trigger: 2.0
+  
+  stop_loss:
+    absolute_stop: -2.0
+    no_flip_time: 600
+    break_prev_avg: true
+
+# 风控参数
+risk_control:
+  consecutive_loss_limit: 2
+  daily_loss_limit: 3
+  max_retry: 3

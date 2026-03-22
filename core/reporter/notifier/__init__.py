@@ -6,5 +6,6 @@
 
 from .notifier import Notifier, NotificationChannel, NotificationMessage
 from .manager import NotificationManager
+from .report_notifier import ReportNotifier
 
-__all__ = ['Notifier', 'NotificationChannel', 'NotificationMessage', 'NotificationManager']
+__all__ = ['Notifier', 'NotificationChannel', 'NotificationMessage', 'NotificationManager', 'ReportNotifier']
